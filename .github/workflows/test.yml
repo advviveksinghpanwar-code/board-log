@@ -1,0 +1,14 @@
+name: test
+on:
+  push:
+  workflow_dispatch:
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - run: |
+          date
+          curl -sS -m 30 -o out.json -w "board %{http_code} %{size_download} bytes %{time_total}s\n" -X POST -d "action=allmattercallOut&cmd=allmattercallOut" https://gujarathighcourt.nic.in/streamingboard/indexrequest.php || echo "board FAILED"
+          head -c 300 out.json || true
+          echo
+          curl -sS -m 30 -o bench.html -w "bench %{http_code} %{size_download} bytes\n" -X POST -d "cmd=getbenchlist&listdt=$(TZ=Asia/Kolkata date +%d/%m/%Y)" https://gujarathighcourt.nic.in/streamingboard/indexajaxrequest.php || echo "bench FAILED"

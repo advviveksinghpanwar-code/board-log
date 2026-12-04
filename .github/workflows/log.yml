@@ -1,0 +1,54 @@
+name: board-log
+on:
+  schedule:
+    - cron: '45 4 * * 1-5'
+    - cron: '15 8 * * 1-5'
+  workflow_dispatch:
+permissions:
+  contents: write
+jobs:
+  log:
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    env:
+      TZ: Asia/Kolkata
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          git config user.name board-log
+          git config user.email board-log@users.noreply.github.com
+          python3 - <<'EOF'
+          import datetime as dt, json, os, subprocess, time
+          URL = "https://gujarathighcourt.nic.in/streamingboard/indexrequest.php"
+          start = dt.datetime.now()
+          if start.hour * 60 + start.minute < 13 * 60 + 30:
+              end = start.replace(hour=14, minute=5)
+          else:
+              end = start.replace(hour=17, minute=45)
+          end = max(end, start + dt.timedelta(minutes=3))
+          os.makedirs("logs", exist_ok=True)
+          out = "logs/" + start.strftime("%d-%m-%Y") + ".jsonl"
+          def push():
+              subprocess.run("git add logs && git commit -qm log && git pull -q --rebase && git push -q", shell=True)
+          last, pushed = {}, time.time()
+          while dt.datetime.now() < end:
+              try:
+                  r = subprocess.run(["curl", "-sS", "--fail", "-m", "15", "-X", "POST", "-d",
+                                      "action=allmattercallOut&cmd=allmattercallOut", URL], capture_output=True, text=True)
+                  rows = json.loads(r.stdout or "[]")
+              except Exception:
+                  rows = []
+              t = dt.datetime.now().strftime("%H:%M:%S")
+              with open(out, "a") as fh:
+                  for x in rows:
+                      key = (x.get("causelisttype"), x.get("gsrno"), x.get("caseinfo"))
+                      c = x.get("courtcode")
+                      if last.get(c) != key:
+                          last[c] = key
+                          fh.write(json.dumps({"t": t, "court": c, "list": key[0], "item": key[1], "case": key[2]}) + "\n")
+              if time.time() - pushed > 1200:
+                  push()
+                  pushed = time.time()
+              time.sleep(20)
+          push()
+          EOF
